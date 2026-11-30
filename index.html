@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cook & Bingo</title>
+<style>
+:root{--bg:#faf6f0;--card:#fff;--ink:#2b2420;--mute:#8a7d72;--line:#e8dfd4;--acc:#e4572e;--acc2:#2e9e6b;--hit:#ffe3a3;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1816;--card:#292321;--ink:#f3ece4;--mute:#a09287;--line:#3b332f;--acc:#ff7a52;--acc2:#4cc58c;--hit:#5a4a1c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1c1816;--card:#292321;--ink:#f3ece4;--mute:#a09287;--line:#3b332f;--acc:#ff7a52;--acc2:#4cc58c;--hit:#5a4a1c;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:720px;margin-inline:auto;padding:12px 14px 90px}
+h1{font-size:22px;margin:6px 0 10px}h2{font-size:17px;margin:14px 0 6px}
+nav{display:flex;gap:6px;position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);padding:6px 0;z-index:5}
+nav button{flex:1;padding:9px 4px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;font-size:14px;cursor:pointer}
+nav button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:8px 0}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sp{flex:1}
+button.b{padding:8px 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;font-size:14px}
+button.p{background:var(--acc);color:#fff;border-color:var(--acc)}button.g{background:var(--acc2);color:#fff;border-color:var(--acc2)}
+input,textarea,select{width:100%;padding:9px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);font:inherit;margin:4px 0}
+textarea{min-height:110px}
+.mute{color:var(--mute);font-size:13px}
+.chip{display:inline-flex;gap:6px;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:20px;padding:3px 10px;margin:3px 3px 0 0;font-size:14px}
+.chip i{cursor:pointer;font-style:normal;color:var(--mute)}
+.tag{font-size:12px;background:var(--hit);border-radius:8px;padding:2px 7px}
+ul.sl{list-style:none;padding:0;margin:0}ul.sl li{padding:9px 0;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center}
+ul.sl li.done span{text-decoration:line-through;color:var(--mute)}
+input[type=checkbox]{width:20px;height:20px;margin:0}
+.grid{display:grid;gap:6px;margin:10px 0}
+.cell{aspect-ratio:1;border-radius:12px;border:2px dashed var(--line);background:var(--card);display:flex;align-items:center;justify-content:center;text-align:center;padding:4px;font-size:12px;line-height:1.2;overflow:hidden;word-break:break-word}
+.cell.open{border:2px solid var(--acc2);background:var(--hit);font-weight:600;font-size:13px}
+.cell.line{background:var(--acc2);color:#fff;border-color:var(--acc2)}
+.banner{text-align:center;font-size:28px;font-weight:800;color:var(--acc);margin:8px 0}
+details summary{cursor:pointer;color:var(--acc);font-size:14px}
+pre{white-space:pre-wrap;font:inherit;margin:6px 0}
+</style>
+</head>
+<body>
+<h1>🍳 Cook &amp; Bingo</h1>
+<nav id="nav"></nav>
+<main id="main"></main>
+<script>
+var S={recipes:[],week:{},bingo:null,checked:{},tab:'recipes',draft:null};
+var DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+function load(){try{var r=localStorage.getItem('cb1');if(r){var d=JSON.parse(r);for(var k in d)S[k]=d[k]}}catch(e){}}
+function save(){try{localStorage.setItem('cb1',JSON.stringify({recipes:S.recipes,week:S.week,bingo:S.bingo,checked:S.checked}))}catch(e){}}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function uid(){return Math.random().toString(36).slice(2,9)}
+function $(id){return document.getElementById(id)}
+
+/* ---------- parsing ---------- */
+var UNITS='kg|g|ml|l|el|tl|tbsp|tsp|cups?|pcs|stk|stück|dose|dosen|prise|bund|cl|oz|lb|cloves?|zehen?|zehe';
+var ING_RE=new RegExp('^(\\d+(?:[.,]\\d+)?(?:\\s?[-–]\\s?\\d+)?|\\d+/\\d+|[½¼¾])?\\s*('+UNITS+')?\\.?\\s+(.+)$','i');
+function parseText(t){
+  var lines=t.split(/\r?\n/).map(function(l){return l.replace(/^[\s•\-–*·✔️✅▪️👉]+/,'').trim()}).filter(function(l){return l&&!/^#/.test(l)});
+  var iH=-1,sH=-1;
+  lines.forEach(function(l,i){if(iH<0&&/^(ingredients?|zutaten)\b/i.test(l))iH=i;if(sH<0&&/^(instructions?|steps?|directions?|method|zubereitung)\b/i.test(l))sH=i});
+  var title='',ings=[],steps=[];
+  if(iH>=0||sH>=0){
+    title=(iH!==0&&sH!==0)?lines[0]:'';
+    var iEnd=sH>iH?sH:lines.length;
+    if(iH>=0)ings=lines.slice(iH+1,iEnd);
+    if(sH>=0)steps=lines.slice(sH+1,sH>iH?lines.length:iH);
+  }else{
+    title=lines[0]||'';
+    lines.slice(1).forEach(function(l){(/^\d/.test(l)&&ING_RE.test(l)&&l.length<60?ings:steps).push(l)});
+  }
+  return{title:title.replace(/^(recipe|rezept)\s*:?\s*/i,''),ings:ings.join('\n'),steps:steps.join('\n')};
+}
+function parseIng(line){
+  var m=line.match(ING_RE);
+  if(m&&(m[1]||m[2])){var q=m[1]?parseFloat(String(m[1]).replace(',','.').replace('½','0.5').replace('¼','0.25').replace('¾','0.75')):null;
+    if(m[1]&&/\//.test(m[1])){var p=m[1].split('/');q=p[0]/p[1]}
+    return{q:isNaN(q)?null:q,u:(m[2]||'').toLowerCase(),n:m[3].trim()}}
+  return{q:null,u:'',n:line.trim()};
+}
+function shopping(){
+  var map={};
+  Object.keys(S.week).forEach(function(d){(S.week[d]||[]).forEach(function(id){
+    var r=S.recipes.find(function(x){return x.id===id});if(!r)return;
+    r.ings.split('\n').filter(Boolean).forEach(function(l){
+      var p=parseIng(l),key=p.u+'|'+p.n.toLowerCase();
+      if(!map[key])map[key]={q:0,u:p.u,n:p.n,hasQ:false,from:[]};
+      if(p.q!==null){map[key].q+=p.q;map[key].hasQ=true}
+      if(map[key].from.indexOf(r.title)<0)map[key].from.push(r.title);
+    })})});
+  return Object.keys(map).map(function(k){var v=map[k];v.key=k;return v}).sort(function(a,b){return a.n.localeCompare(b.n)});
+}
+
+/* ---------- bingo ---------- */
+function maxSize(){var n=S.recipes.length;return n>=25?5:n>=16?4:n>=9?3:0}
+function newBoard(size){
+  var ids=S.recipes.map(function(r){return r.id});
+  for(var i=ids.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=ids[i];ids[i]=ids[j];ids[j]=t}
+  S.bingo={size:size,cells:ids.slice(0,size*size),open:[]};save();
+}
+function lines(b){
+  var n=b.size,L=[],i,j,o=function(i){return b.open.indexOf(i)>=0};
+  for(i=0;i<n;i++){var r=[],c=[];for(j=0;j<n;j++){r.push(i*n+j);c.push(j*n+i)}L.push(r,c)}
+  var d1=[],d2=[];for(i=0;i<n;i++){d1.push(i*n+i);d2.push(i*n+n-1-i)}L.push(d1,d2);
+  return L.filter(function(l){return l.every(o)});
+}
+function cooked(id){
+  var r=S.recipes.find(function(x){return x.id===id});if(!r)return;
+  r.cooked=(r.cooked||0)+1;
+  var msg='Marked as cooked!';
+  if(S.bingo){var i=S.bingo.cells.indexOf(id);
+    if(i>=0&&S.bingo.open.indexOf(i)<0){var before=lines(S.bingo).length;S.bingo.open.push(i);
+      msg='Bingo field opened: '+r.title+(lines(S.bingo).length>before?' – BINGO! 🎉':' ✨')}}
+  save();render();toast(msg);
+}
+function toast(m){var t=document.createElement('div');t.textContent=m;
+  t.style.cssText='position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:20px;z-index:9;font-size:14px;max-width:90%';
+  document.body.appendChild(t);setTimeout(function(){t.remove()},2600)}
+
+/* ---------- views ---------- */
+function render(){
+  var tabs=[['recipes','Recipes'],['week','Week'],['shop','Shopping'],['bingo','Bingo']];
+  $('nav').innerHTML=tabs.map(function(t){return '<button class="'+(S.tab===t[0]?'on':'')+'" data-t="'+t[0]+'">'+t[1]+'</button>'}).join('');
+  Array.prototype.forEach.call($('nav').children,function(b){b.onclick=function(){S.tab=b.dataset.t;S.draft=null;render()}});
+  var v={recipes:vRecipes,week:vWeek,shop:vShop,bingo:vBingo}[S.tab]();
+  $('main').innerHTML=v;bind();
+}
+function vRecipes(){
+  var h='';
+  if(S.draft){var d=S.draft;
+    h+='<div class="card"><h2>'+(d.id?'Edit recipe':'Add recipe')+'</h2>'+
+    (d.id?'':'<div class="mute">Paste the whole caption from the reel or any recipe text, then tap “Auto-fill”.</div><textarea id="paste" placeholder="Paste recipe text here…"></textarea><button class="b" id="parse">✨ Auto-fill fields</button>')+
+    '<input id="f_t" placeholder="Title" value="'+esc(d.title)+'">'+
+    '<input id="f_l" placeholder="Reel / source link (optional)" value="'+esc(d.link||'')+'">'+
+    '<div class="mute">Ingredients – one per line, e.g. “200 g pasta”</div><textarea id="f_i">'+esc(d.ings)+'</textarea>'+
+    '<div class="mute">Steps</div><textarea id="f_s">'+esc(d.steps)+'</textarea>'+
+    '<div class="row"><button class="b p" id="saveR">Save</button><button class="b" id="cancel">Cancel</button></div></div>';
+  }else h+='<button class="b p" id="addR">+ Add recipe</button> <span class="mute">'+S.recipes.length+' saved</span>';
+  if(!S.recipes.length&&!S.draft)h+='<div class="card mute">No recipes yet. Add your first one – paste the text from an Instagram reel caption.</div>';
+  S.recipes.forEach(function(r){
+    h+='<div class="card"><div class="row"><b class="sp">'+esc(r.title)+'</b>'+(r.cooked?'<span class="tag">cooked ×'+r.cooked+'</span>':'')+'</div>'+
+    (r.link?'<a class="mute" href="'+esc(r.link)+'" target="_blank" rel="noopener">source ↗</a>':'')+
+    '<details><summary>Ingredients &amp; steps</summary><pre><b>Ingredients</b>\n'+esc(r.ings)+'</pre><pre><b>Steps</b>\n'+esc(r.steps)+'</pre></details>'+
+    '<div class="row" style="margin-top:8px"><button class="b" data-add="'+r.id+'">+ Week</button><button class="b g" data-cook="'+r.id+'">✓ Cooked</button><span class="sp"></span><button class="b" data-edit="'+r.id+'">Edit</button><button class="b" data-del="'+r.id+'">🗑</button></div></div>';
+  });
+  return h;
+}
+function vWeek(){
+  var h='<div class="mute">Pick recipes for each day – the shopping list builds itself.</div>';
+  if(!S.recipes.length)return h+'<div class="card mute">Add some recipes first.</div>';
+  DAYS.forEach(function(d){
+    var ids=S.week[d]||[];
+    h+='<div class="card"><b>'+d+'</b><div>'+ids.map(function(id,i){var r=S.recipes.find(function(x){return x.id===id});
+      return r?'<span class="chip">'+esc(r.title)+' <i data-cookw="'+id+'" title="cooked">✓</i><i data-rm="'+d+':'+i+'">✕</i></span>':''}).join('')+'</div>'+
+    '<select data-day="'+d+'"><option value="">+ add recipe…</option>'+S.recipes.map(function(r){return '<option value="'+r.id+'">'+esc(r.title)+'</option>'}).join('')+'</select></div>';
+  });
+  return h+'<button class="b" id="clearW">Clear week</button>';
+}
+function vShop(){
+  var items=shopping();
+  if(!items.length)return '<div class="card mute">Nothing here yet. Add recipes to your week and the list appears.</div>';
+  var open=items.filter(function(i){return !S.checked[i.key]}).length;
+  return '<div class="row"><b class="sp">'+open+' of '+items.length+' to buy</b><button class="b" id="resetC">Uncheck all</button></div><div class="card"><ul class="sl">'+
+  items.map(function(i){var q=i.hasQ?(Math.round(i.q*100)/100)+(i.u?' '+i.u:'')+' ':'';
+    return '<li class="'+(S.checked[i.key]?'done':'')+'"><input type="checkbox" data-chk="'+esc(i.key)+'" '+(S.checked[i.key]?'checked':'')+'><span class="sp"><b>'+esc(q)+'</b>'+esc(i.n)+'<br><small class="mute">'+esc(i.from.join(', '))+'</small></span></li>'}).join('')+'</ul></div>';
+}
+function vBingo(){
+  var m=maxSize(),h='';
+  if(!m)return '<div class="card"><b>Bingo needs at least 9 recipes</b><div class="mute">You have '+S.recipes.length+'. Add '+(9-S.recipes.length)+' more to unlock a 3×3 board (16 → 4×4, 25 → 5×5).</div></div>';
+  h+='<div class="row"><span class="mute sp">Cook a recipe to reveal its field.</span>';
+  for(var n=3;n<=m;n++)h+='<button class="b" data-new="'+n+'">New '+n+'×'+n+'</button>';
+  h+='</div>';
+  if(!S.bingo)return h+'<div class="card mute">Start a board – all fields stay blank until you cook.</div>';
+  var b=S.bingo,ls=lines(b),inLine={};ls.forEach(function(l){l.forEach(function(i){inLine[i]=1})});
+  if(ls.length)h+='<div class="banner">🎉 BINGO'+(ls.length>1?' ×'+ls.length:'')+'!</div>';
+  h+='<div class="grid" style="grid-template-columns:repeat(' + b.size + ',1fr)">';
+  b.cells.forEach(function(id,i){
+    var r=S.recipes.find(function(x){return x.id===id}),o=b.open.indexOf(i)>=0;
+    h+='<div class="cell'+(o?' open':'')+(inLine[i]?' line':'')+'">'+(o&&r?esc(r.title):(o?'✓':'?'))+'</div>'});
+  h+='</div><div class="mute">'+b.open.length+' / '+b.cells.length+' opened</div>';
+  return h;
+}
+function bind(){
+  var q=function(s){return document.querySelectorAll(s)};
+  var el=function(id,fn){var e=$(id);if(e)e.onclick=fn};
+  el('addR',function(){S.draft={title:'',link:'',ings:'',steps:''};render()});
+  el('cancel',function(){S.draft=null;render()});
+  el('parse',function(){var p=parseText($('paste').value);S.draft.title=p.title||S.draft.title;S.draft.ings=p.ings;S.draft.steps=p.steps;S.draft.link=$('f_l').value;render()});
+  el('saveR',function(){
+    var t=$('f_t').value.trim();if(!t){toast('Please add a title');return}
+    var d=S.draft,o={title:t,link:$('f_l').value.trim(),ings:$('f_i').value.trim(),steps:$('f_s').value.trim()};
+    if(d.id){var r=S.recipes.find(function(x){return x.id===d.id});for(var k in o)r[k]=o[k]}
+    else{o.id=uid();o.cooked=0;S.recipes.unshift(o)}
+    S.draft=null;save();render()});
+  q('[data-edit]').forEach(function(b){b.onclick=function(){var r=S.recipes.find(function(x){return x.id===b.dataset.edit});S.draft=JSON.parse(JSON.stringify(r));render()}});
+  q('[data-del]').forEach(function(b){b.onclick=function(){if(!confirm('Delete this recipe?'))return;var id=b.dataset.del;
+    S.recipes=S.recipes.filter(function(r){return r.id!==id});for(var d in S.week)S.week[d]=S.week[d].filter(function(x){return x!==id});
+    if(S.bingo&&S.bingo.cells.indexOf(id)>=0)S.bingo=null;save();render()}});
+  q('[data-add]').forEach(function(b){b.onclick=function(){S.tab='week';S.pendingAdd=b.dataset.add;
+    var d=DAYS[(new Date().getDay()+6)%7];(S.week[d]=S.week[d]||[]).push(b.dataset.add);save();render();toast('Added to '+d+' – move it in Week if needed')}});
+  q('[data-cook]').forEach(function(b){b.onclick=function(){cooked(b.dataset.cook)}});
+  q('[data-cookw]').forEach(function(b){b.onclick=function(){cooked(b.dataset.cookw)}});
+  q('[data-rm]').forEach(function(b){b.onclick=function(){var p=b.dataset.rm.split(':');S.week[p[0]].splice(+p[1],1);save();render()}});
+  q('[data-day]').forEach(function(s){s.onchange=function(){if(!s.value)return;(S.week[s.dataset.day]=S.week[s.dataset.day]||[]).push(s.value);save();render()}});
+  el('clearW',function(){S.week={};S.checked={};save();render()});
+  q('[data-chk]').forEach(function(c){c.onchange=function(){S.checked[c.dataset.chk]=c.checked;save();render()}});
+  el('resetC',function(){S.checked={};save();render()});
+  q('[data-new]').forEach(function(b){b.onclick=function(){if(S.bingo&&!confirm('Replace the current board?'))return;newBoard(+b.dataset.new);render()}});
+}
+load();render();
+</script>
+</body>
+</html>
